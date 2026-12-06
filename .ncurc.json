@@ -1,4 +1,4 @@
 {
   "upgrade": true,
-  "reject": ["semver", "@types/semver"]
+  "reject": ["semver", "@types/semver", "@types/node"]
 }
