@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import Queue from 'queue-cb';
 import tempSuffix from 'temp-suffix';
-import cache from '../lib/cache.ts';
+import cache, { ENTRIES_DIR } from '../lib/cache.ts';
 import parseInstallString from '../lib/parseInstallString.ts';
 import resolveOptions from '../lib/resolveOptions.ts';
 import type { InstallCallback, InstallOptions } from '../types.ts';
@@ -10,13 +10,31 @@ import type { InstallCallback, InstallOptions } from '../types.ts';
 const isWindows = process.platform === 'win32' || /^(msys|cygwin)$/.test(process.env.OSTYPE ?? '');
 const symlinkType = isWindows ? 'junction' : 'dir';
 
+// Installed means: anything the caller put there (a folder, or a link pointing outside the cache, dangling or not), or a
+// working link into this version's cache entries. A link into the cache that is dangling or outside this version's
+// entries was left by an older version and may be half-built, so it is replaced.
+function isInstalled(dest: string, cachePath: string, callback: (installed: boolean) => void): void {
+  fs.lstat(dest, (lstatErr, lstats) => {
+    if (lstatErr) return callback(false);
+    if (!lstats.isSymbolicLink()) return callback(true);
+    fs.readlink(dest, (linkErr, target) => {
+      if (linkErr) return callback(true);
+      const fold = (p: string) => (isWindows ? p.toLowerCase() : p);
+      const inside = (dir: string) => fold(path.resolve(path.dirname(dest), target)).indexOf(fold(path.join(path.resolve(dir), path.sep))) === 0;
+      if (!inside(cachePath)) return callback(true);
+      if (!inside(path.join(cachePath, ENTRIES_DIR))) return callback(false);
+      fs.stat(dest, (statErr) => callback(!statErr));
+    });
+  });
+}
+
 export default function installModule(installString: string, nodeModulesPath: string, options: InstallOptions, callback: InstallCallback): void {
   const resolved = resolveOptions(options);
   const { name } = parseInstallString(installString);
   const dest = path.join(nodeModulesPath, ...name.split('/'));
 
-  fs.stat(dest, (err) => {
-    if (!err) return callback(undefined, dest); // already installed
+  isInstalled(dest, resolved.cachePath, (installed) => {
+    if (installed) return callback(undefined, dest);
 
     cache(installString, resolved.cachePath, resolved, (err, cachedAt) => {
       if (err) {
@@ -28,6 +46,8 @@ export default function installModule(installString: string, nodeModulesPath: st
       const tempDest = tempSuffix(dest);
       const queue = new Queue(1);
       queue.defer((cb) => resolved.mkdir(path.dirname(dest), (err) => cb(err)));
+      // Only a link left by an older version (or a dangling one) can be at dest here; a caller's own folder returned above
+      queue.defer((cb) => fs.lstat(dest, (err) => (err ? cb() : resolved.rm(dest, (rmErr) => cb(rmErr)))));
       queue.defer((cb) => fs.symlink(cachedAt as string, tempDest, symlinkType, (err) => cb(err)));
       queue.defer((cb) => {
         fs.rename(tempDest, dest, (err) => {

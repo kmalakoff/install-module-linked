@@ -2,7 +2,7 @@ import fs from 'fs';
 import lockfile from 'lockfile';
 import path from 'path';
 import Queue from 'queue-cb';
-import tempSuffix from 'temp-suffix';
+import { stagedCache, staleStaging } from 'staged-cache';
 import type { EnsureCachedCallback } from '../types.ts';
 import getSpecifier from './getSpecifier.ts';
 import { default as install } from './install.ts';
@@ -17,17 +17,34 @@ const LOCK_OPTIONS = {
   retries: 3, // Retry 3 times on transient errors
 };
 
+// Entries live under this folder so an entry written by an older version (a package directory without its
+// node_modules) is never read.
+export const ENTRIES_DIR = 'v2';
+
+// An entry is complete when its package.json exists: entries are moved into place whole.
+function verifyEntry(entry: string, callback: (err: Error | null, valid?: boolean) => void): void {
+  fs.stat(path.join(entry, 'package.json'), (err) => callback(null, !err));
+}
+
+function removeLeftovers(dir: string, rm: ResolvedOptions['rm'], callback: () => void): void {
+  staleStaging(dir, (err, leftovers) => {
+    if (err || !leftovers || leftovers.length === 0) return callback();
+    const queue = new Queue(1);
+    for (const leftover of leftovers) queue.defer((cb) => rm(leftover, () => cb()));
+    queue.await(() => callback());
+  });
+}
+
 export default function ensureCached(installString: string, cachePath: string, options: ResolvedOptions, callback: EnsureCachedCallback) {
   getSpecifier(installString, options.fetchText, (err, specifier) => {
     if (err) return callback(err);
-    const cachedAt = path.join(cachePath, specifier as string);
+    const cachedAt = path.join(cachePath, ENTRIES_DIR, specifier as string);
     const lockPath = `${cachedAt}.lock`;
-    const readyPath = path.join(cachedAt, '.ready');
     const { name } = parse(installString);
 
     // Check if already cached AND complete (fast path, no lock needed)
-    fs.stat(readyPath, (readyErr: NodeJS.ErrnoException | null) => {
-      if (!readyErr) return callback(undefined, cachedAt); // Valid cache
+    verifyEntry(cachedAt, (_err, valid) => {
+      if (valid) return callback(undefined, cachedAt);
 
       // Not cached or incomplete - acquire lock and install
       doLockedInstall();
@@ -59,44 +76,34 @@ export default function ensureCached(installString: string, cachePath: string, o
             lockfile.unlock(lockPath, () => callback(err, err ? undefined : cachedAt));
           }
 
-          // Re-check cache (another process may have completed while we waited for lock)
-          fs.stat(readyPath, (readyErr: NodeJS.ErrnoException | null) => {
-            if (!readyErr) return done(); // Cache appeared while we waited
-
-            // Clean up any incomplete cache before installing
-            options.rm(cachedAt, (rmErr) => {
-              if (rmErr) return done(rmErr);
-              doInstall(done);
-            });
-          });
+          // Remove what killed builds left in this folder (holding the lock, so no live build of this entry is touched);
+          // stagedCache then re-checks the entry, so one that appeared while we waited for the lock is kept
+          removeLeftovers(path.dirname(cachedAt), options.rm, () => stagedCache(cachedAt, { verify: verifyEntry, build }, (stageErr) => done(stageErr)));
         });
       });
     }
 
-    function doInstall(cb: (err?: Error | null) => void) {
-      const tmp = `${cachedAt}-${tempSuffix()}`;
-      const tmpModulePath = path.join(tmp, 'node_modules', ...name.split('/'));
+    // Assembles the finished entry at `staging`: the package, with its dependencies in node_modules.
+    function build(staging: string, cb: (err?: Error | null) => void) {
+      // A name in staging's own form, so staleStaging lists it if this process is killed mid-build
+      const work = path.join(path.dirname(staging), `.work-${path.basename(staging).slice(1)}`);
+      const workModulePath = path.join(work, 'node_modules', ...name.split('/'));
 
       const queue = new Queue(1);
-      queue.defer((cb) => options.mkdir(tmp, (err) => cb(err)));
-      queue.defer((cb) => fs.writeFile(path.join(tmp, 'package.json'), '{}', 'utf8', (err) => cb(err)));
-      queue.defer((cb) => install(specifier as string, tmp, options, cb));
+      queue.defer((cb) => options.mkdir(work, (err) => cb(err)));
+      queue.defer((cb) => fs.writeFile(path.join(work, 'package.json'), '{}', 'utf8', (err) => cb(err)));
+      queue.defer((cb) => install(specifier as string, work, options, cb));
       queue.defer((qcb) => {
         // Verify npm actually created the package directory - npm may silently skip
         // installation (exit 0) when platform doesn't match (os/cpu/libc fields)
-        fs.stat(tmpModulePath, (statErr) => {
-          if (statErr) return qcb(new Error(`Package directory not created by npm. This may happen when the package has platform restrictions (os/cpu/libc) that don't match the current system: ${tmpModulePath}`));
+        fs.stat(workModulePath, (statErr) => {
+          if (statErr) return qcb(new Error(`Package directory not created by npm. This may happen when the package has platform restrictions (os/cpu/libc) that don't match the current system: ${workModulePath}`));
           qcb();
         });
       });
-      queue.defer(renameWithFallback.bind(null, tmpModulePath, cachedAt));
-      queue.defer(renameWithFallback.bind(null, path.join(tmp, 'node_modules'), path.join(cachedAt, 'node_modules')));
-      // Write .ready marker after both renames succeed
-      queue.defer((cb) => fs.writeFile(readyPath, '', 'utf8', (err) => cb(err)));
-      queue.await((queueErr) => {
-        // Clean up temp directory whether installed or not
-        options.rm(tmp, () => cb(queueErr));
-      });
+      queue.defer(renameWithFallback.bind(null, workModulePath, staging));
+      queue.defer(renameWithFallback.bind(null, path.join(work, 'node_modules'), path.join(staging, 'node_modules')));
+      queue.await((queueErr) => options.rm(work, () => cb(queueErr)));
     }
   });
 }

@@ -54,6 +54,7 @@
     "lockfile": "^1.0.4",
     "queue-cb": "^1.0.0",
     "semver": "~6.3.1",
+    "staged-cache": "^0.2.2",
     "temp-suffix": "^1.0.10"
   },
   "devDependencies": {

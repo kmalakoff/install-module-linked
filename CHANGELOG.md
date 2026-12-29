@@ -2,6 +2,12 @@
 
 All notable changes to install-module-linked are documented here.
 
+## [2.1.2] - 2026-12-28
+
+### Fixed
+
+- An install that is interrupted (for example by Ctrl-C) no longer leaves a half-installed module in the cache that later fails with "Cannot find module". Entries are now built aside and moved into place whole, and are kept in a new `v2` folder under the cache, so entries left half-built by earlier versions are never used. A project whose `node_modules` link still points at one of those old entries is relinked to a fresh one on the next install, and folders left by a killed install are cleaned up.
+
 ## [2.1.0] - 2026-10-11
 
 ### Added
