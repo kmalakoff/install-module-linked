@@ -73,8 +73,8 @@ export default function installModule(installString: string, nodeModulesPath: st
 // Sync worker child entry: workers/sync.ts spawns this file directly with a
 // JSON payload as argv[2]; the installed path is written to stdout.
 if (typeof require !== 'undefined' && require.main === module) {
-  const data = JSON.parse(process.argv[2] ?? '{}') as { installString: string; nodeModulesPath: string; cachePath?: string; workerModule?: string; exact?: boolean };
-  installModule(data.installString, data.nodeModulesPath, { cachePath: data.cachePath, workerModule: data.workerModule, exact: data.exact }, (err, dest) => {
+  const { installString, nodeModulesPath, ...options } = JSON.parse(process.argv[2] ?? '{}') as InstallOptions & { installString: string; nodeModulesPath: string };
+  installModule(installString, nodeModulesPath, options, (err, dest) => {
     if (err) {
       console.error(err.message);
       process.exit(1);

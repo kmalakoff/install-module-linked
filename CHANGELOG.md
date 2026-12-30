@@ -2,6 +2,10 @@
 
 All notable changes to install-module-linked are documented here.
 
+## [2.2.1] - 2026-12-30
+
+No consumer-visible changes: options reach the synchronous install path without being listed one by one.
+
 ## [2.2.0] - 2026-12-30
 
 ### Added

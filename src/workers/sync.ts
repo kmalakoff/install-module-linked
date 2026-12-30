@@ -10,12 +10,6 @@ const __dirname = path.dirname(typeof __filename !== 'undefined' && __filename !
 const workerPath = path.join(__dirname, '..', '..', 'cjs', 'workers', 'async.js');
 
 export default function installModuleSync(installString: string, nodeModulesPath: string, options: ResolvedOptions): string | undefined {
-  const data = JSON.stringify({
-    installString,
-    nodeModulesPath,
-    cachePath: options.cachePath,
-    workerModule: options.workerModule,
-    exact: options.exact,
-  });
+  const data = JSON.stringify({ installString, nodeModulesPath, ...options });
   return options.syncExec(workerPath, data);
 }
