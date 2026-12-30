@@ -18,6 +18,8 @@
 </code><button type="button">Copy</button></pre>
 
 <p>The install string can name an exact version, a semver range (<code>is-number@^7.0.0</code>) or a dist-tag (<code>is-number@latest</code>). A range or tag resolves to the version npm itself would install, and that exact version is cached in <code>~/.iml</code> and linked into <code>nodeModulesPath</code>. If <code>nodeModulesPath</code> already contains the package, the existing link is returned whatever its version.</p>
+<p>Pass <code>{ exact: true }</code> with an exact version (<code>is-number@7.0.0</code>) and an existing link into the cache at another version is replaced with that version. A range, tag or bare name with <code>exact</code> is an error. Folders and links you made yourself are never replaced.</p>
+<p><code>resolveSpecifier('is-number@^7.0.0')</code> returns the exact <code>name@version</code> an install string resolves to, without installing it.</p>
 <h3 id="documentation" class="tsd-anchor-link">Documentation<a href="#documentation" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <p><a href="https://kmalakoff.github.io/install-module-linked/">API Docs</a></p>
 </div></div>
