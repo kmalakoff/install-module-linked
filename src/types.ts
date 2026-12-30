@@ -26,4 +26,6 @@ export interface InstallOptions {
   homedir?: HomedirFn;
   syncExec?: SyncExecFn;
   workerModule?: string;
+  /** An existing link into the cache at a different version is replaced; requires an exact version. */
+  exact?: boolean;
 }

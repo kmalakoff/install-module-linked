@@ -38,8 +38,11 @@ export function fetchText(url: string, callback: (err: Error | null, text?: stri
       if (!res.ok) throw new Error(`Request failed with status ${res.status}: ${url}`);
       return res.text();
     })
-    .then((text) => callback(null, text))
-    .catch((err: unknown) => callback(err instanceof Error ? err : new Error(String(err))));
+    // Called outside the promise chain, so a callback that throws is not caught here and called again
+    .then(
+      (text) => process.nextTick(callback, null, text),
+      (err: unknown) => process.nextTick(callback, err instanceof Error ? err : new Error(String(err)))
+    );
 }
 
 export function rm(path: string, callback: (err: Error | null) => void): void {

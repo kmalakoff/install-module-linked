@@ -15,6 +15,7 @@ export default function installModuleSync(installString: string, nodeModulesPath
     nodeModulesPath,
     cachePath: options.cachePath,
     workerModule: options.workerModule,
+    exact: options.exact,
   });
   return options.syncExec(workerPath, data);
 }

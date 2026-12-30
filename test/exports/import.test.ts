@@ -1,5 +1,5 @@
 import assert from 'assert';
-import installModule, { clear, install, parseInstallString, sync } from 'install-module-linked';
+import installModule, { clear, install, parseInstallString, resolveSpecifier, sync } from 'install-module-linked';
 
 describe('exports .ts', () => {
   it('exists', () => {
@@ -7,6 +7,7 @@ describe('exports .ts', () => {
     assert.equal(typeof clear, 'function');
     assert.equal(typeof install, 'function');
     assert.equal(typeof parseInstallString, 'function');
+    assert.equal(typeof resolveSpecifier, 'function');
     assert.equal(typeof sync, 'function');
   });
 });

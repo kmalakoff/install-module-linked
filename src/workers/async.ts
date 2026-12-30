@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import Queue from 'queue-cb';
+import semver from 'semver';
 import tempSuffix from 'temp-suffix';
 import cache, { ENTRIES_DIR } from '../lib/cache.ts';
 import parseInstallString from '../lib/parse-install-string.ts';
@@ -10,19 +11,20 @@ import type { InstallCallback, InstallOptions } from '../types.ts';
 const isWindows = process.platform === 'win32' || /^(msys|cygwin)$/.test(process.env.OSTYPE ?? '');
 const symlinkType = isWindows ? 'junction' : 'dir';
 
-// Installed means: anything the caller put there (a folder, or a link pointing outside the cache, dangling or not), or a
-// working link into this version's cache entries. A link into the cache that is dangling or outside this version's
-// entries was left by an older version and may be half-built, so it is replaced.
-function isInstalled(dest: string, cachePath: string, callback: (err: Error | null, installed?: boolean) => void): void {
+// Installed: the caller's own folder or link outside the cache, or a working link into this version's cache entries
+// (with `exact`, into this install string's entry). Other links into the cache are replaced: stale or half-built.
+function isInstalled(dest: string, cachePath: string, exactInstallString: string | undefined, callback: (err: Error | null, installed?: boolean) => void): void {
   fs.lstat(dest, (lstatErr, lstats) => {
     if (lstatErr) return callback(null, false);
     if (!lstats.isSymbolicLink()) return callback(null, true);
     fs.readlink(dest, (linkErr, target) => {
       if (linkErr) return linkErr.code === 'ENOENT' ? callback(null, false) : callback(linkErr);
       const fold = (p: string) => (isWindows ? p.toLowerCase() : p);
-      const inside = (dir: string) => fold(path.resolve(path.dirname(dest), target)).indexOf(fold(path.join(path.resolve(dir), path.sep))) === 0;
+      const resolvedTarget = fold(path.resolve(path.dirname(dest), target));
+      const inside = (dir: string) => resolvedTarget.indexOf(fold(path.join(path.resolve(dir), path.sep))) === 0;
       if (!inside(cachePath)) return callback(null, true);
       if (!inside(path.join(cachePath, ENTRIES_DIR))) return callback(null, false);
+      if (exactInstallString && resolvedTarget !== fold(path.resolve(cachePath, ENTRIES_DIR, exactInstallString))) return callback(null, false);
       fs.stat(dest, (statErr) => callback(null, !statErr));
     });
   });
@@ -30,10 +32,11 @@ function isInstalled(dest: string, cachePath: string, callback: (err: Error | nu
 
 export default function installModule(installString: string, nodeModulesPath: string, options: InstallOptions, callback: InstallCallback): void {
   const resolved = resolveOptions(options);
-  const { name } = parseInstallString(installString);
+  const { name, version } = parseInstallString(installString);
+  if (resolved.exact && !(version && semver.valid(version))) return callback(new Error(`exact requires an exact version: ${installString}`));
   const dest = path.join(nodeModulesPath, ...name.split('/'));
 
-  isInstalled(dest, resolved.cachePath, (installedErr, installed) => {
+  isInstalled(dest, resolved.cachePath, resolved.exact ? installString : undefined, (installedErr, installed) => {
     if (installedErr) return callback(installedErr);
     if (installed) return callback(undefined, dest);
 
@@ -70,8 +73,8 @@ export default function installModule(installString: string, nodeModulesPath: st
 // Sync worker child entry: workers/sync.ts spawns this file directly with a
 // JSON payload as argv[2]; the installed path is written to stdout.
 if (typeof require !== 'undefined' && require.main === module) {
-  const data = JSON.parse(process.argv[2] ?? '{}') as { installString: string; nodeModulesPath: string; cachePath?: string; workerModule?: string };
-  installModule(data.installString, data.nodeModulesPath, { cachePath: data.cachePath, workerModule: data.workerModule }, (err, dest) => {
+  const data = JSON.parse(process.argv[2] ?? '{}') as { installString: string; nodeModulesPath: string; cachePath?: string; workerModule?: string; exact?: boolean };
+  installModule(data.installString, data.nodeModulesPath, { cachePath: data.cachePath, workerModule: data.workerModule, exact: data.exact }, (err, dest) => {
     if (err) {
       console.error(err.message);
       process.exit(1);

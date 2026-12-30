@@ -2,6 +2,13 @@
 
 All notable changes to install-module-linked are documented here.
 
+## [2.2.0] - 2026-12-30
+
+### Added
+
+- `exact` option: an existing link into the cache at another version is replaced with the requested exact version.
+- `resolveSpecifier` export: resolves an install string to `name@<exact version>` without installing.
+
 ## [2.1.4] - 2026-12-29
 
 ### Fixed

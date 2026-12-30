@@ -45,6 +45,17 @@ describe('install-module-linked (callback)', () => {
       });
     });
 
+    it('exact replaces a link at another version', (done) => {
+      installModule('resolve-once@0.6.21', NODE_MODULES, { cachePath: CACHE_DIR }, (err) => {
+        if (err) return done(err);
+        installModule('resolve-once@1.0.0', NODE_MODULES, { cachePath: CACHE_DIR, exact: true }, (err) => {
+          if (err) return done(err);
+          assert.equal(JSON.parse(fs.readFileSync(path.join(NODE_MODULES, 'resolve-once', 'package.json'), 'utf8')).version, '1.0.0');
+          done();
+        });
+      });
+    });
+
     it('install with version', (done) => {
       installModule('resolve-once@1.0.0', NODE_MODULES, { cachePath: CACHE_DIR }, (err) => {
         assert.ok(fs.existsSync(path.join(NODE_MODULES, 'resolve-once')));

@@ -2,7 +2,7 @@
 import assert from 'assert';
 import fs from 'fs';
 import { safeRm } from 'fs-remove-compat';
-import installModule from 'install-module-linked';
+import installModule, { resolveSpecifier } from 'install-module-linked';
 import path from 'path';
 import Queue from 'queue-cb';
 import url from 'url';
@@ -13,6 +13,9 @@ const TMP_DIR = path.join(__dirname, '..', '..', '.tmp', 'promise');
 const CACHE_DIR = path.join(TMP_DIR, 'cache');
 const NODE_MODULES = path.join(TMP_DIR, 'node_modules');
 const STRESS_COUNT = 10;
+
+const installedVersion = (name: string) => JSON.parse(fs.readFileSync(path.join(NODE_MODULES, name, 'package.json'), 'utf8')).version;
+const noLookup = (_url: string, callback: (err: Error | null) => void) => callback(new Error('no registry lookup expected'));
 
 describe('install-module-linked (promise)', () => {
   describe('setup tests', () => {
@@ -83,6 +86,94 @@ describe('install-module-linked (promise)', () => {
       const packageJSON = JSON.parse(fs.readFileSync(path.join(NODE_MODULES, '@sinonjs', 'commons', 'package.json'), 'utf8'));
       assert.equal(packageJSON.name, '@sinonjs/commons');
       assert.equal(packageJSON.version, '1.8.0');
+    });
+
+    it('exact replaces a link at another version', async () => {
+      await installModule('resolve-once@0.6.21', NODE_MODULES, { cachePath: CACHE_DIR });
+      await installModule('resolve-once@1.0.0', NODE_MODULES, { cachePath: CACHE_DIR, exact: true });
+      assert.equal(installedVersion('resolve-once'), '1.0.0');
+      assert.deepEqual(cacheEntries(CACHE_DIR).sort(), ['resolve-once@0.6.21', 'resolve-once@1.0.0']);
+    });
+
+    it('a link at another version is kept without exact', async () => {
+      await installModule('resolve-once@0.6.21', NODE_MODULES, { cachePath: CACHE_DIR });
+      await installModule('resolve-once@1.0.0', NODE_MODULES, { cachePath: CACHE_DIR });
+      assert.equal(installedVersion('resolve-once'), '0.6.21');
+    });
+
+    it('exact keeps a link at the same version without a registry lookup', async () => {
+      const dest = path.join(NODE_MODULES, 'resolve-once');
+      await installModule('resolve-once@1.0.0', NODE_MODULES, { cachePath: CACHE_DIR });
+      const before = fs.lstatSync(dest);
+      await installModule('resolve-once@1.0.0', NODE_MODULES, { cachePath: CACHE_DIR, exact: true, fetchText: noLookup });
+      const after = fs.lstatSync(dest);
+      assert.deepEqual([after.ino, after.mtime.getTime()], [before.ino, before.mtime.getTime()]);
+    });
+
+    it('exact keeps a real folder', async () => {
+      const dest = path.join(NODE_MODULES, 'resolve-once');
+      fs.mkdirSync(dest);
+      fs.writeFileSync(path.join(dest, 'package.json'), '{"version":"0.0.1"}');
+      await installModule('resolve-once@1.0.0', NODE_MODULES, { cachePath: CACHE_DIR, exact: true });
+      assert.ok(!fs.lstatSync(dest).isSymbolicLink());
+      assert.equal(installedVersion('resolve-once'), '0.0.1');
+    });
+
+    it('exact keeps a link outside the cache', async () => {
+      const own = path.join(TMP_DIR, 'own');
+      fs.mkdirSync(own);
+      fs.writeFileSync(path.join(own, 'package.json'), '{"version":"0.0.1"}');
+      fs.symlinkSync(own, path.join(NODE_MODULES, 'resolve-once'), 'junction');
+      await installModule('resolve-once@1.0.0', NODE_MODULES, { cachePath: CACHE_DIR, exact: true });
+      assert.equal(installedVersion('resolve-once'), '0.0.1');
+    });
+
+    it('exact fails for anything but an exact version', async () => {
+      for (const installString of ['resolve-once@^1.0.0', 'resolve-once@latest', 'resolve-once']) {
+        await assert.rejects(installModule(installString, NODE_MODULES, { cachePath: CACHE_DIR, exact: true }), { message: `exact requires an exact version: ${installString}` });
+      }
+      assert.deepEqual(fs.readdirSync(NODE_MODULES), []);
+    });
+
+    it('exact replaces a scoped link at another version', async () => {
+      await installModule('@sinonjs/commons@1.8.0', NODE_MODULES, { cachePath: CACHE_DIR });
+      await installModule('@sinonjs/commons@1.8.1', NODE_MODULES, { cachePath: CACHE_DIR, exact: true });
+      assert.equal(installedVersion('@sinonjs/commons'), '1.8.1');
+    });
+
+    it('resolveSpecifier returns an exact version without a registry lookup', async () => {
+      assert.equal(await resolveSpecifier('resolve-once@1.0.0', { fetchText: noLookup }), 'resolve-once@1.0.0');
+    });
+
+    it('resolveSpecifier resolves a range', async () => {
+      assert.equal(await resolveSpecifier('resolve-once@0.6.x'), 'resolve-once@0.6.21');
+    });
+
+    it('resolveSpecifier calls a throwing callback once', async () => {
+      const events = ['uncaughtException', 'unhandledRejection'] as const;
+      for (const installString of ['resolve-once@0.6.x', 'resolve-once']) {
+        // Mocha's own listeners would fail the test on the expected throw
+        const saved = events.map((event) => process.listeners(event as 'uncaughtException'));
+        let calls = 0;
+        try {
+          await new Promise<void>((resolve) => {
+            for (const event of events) {
+              process.removeAllListeners(event);
+              process.once(event, () => setImmediate(resolve));
+            }
+            resolveSpecifier(installString, () => {
+              calls++;
+              throw new Error('thrown by the callback');
+            });
+          });
+        } finally {
+          events.forEach((event, index) => {
+            process.removeAllListeners(event);
+            for (const listener of saved[index]) process.on(event as 'uncaughtException', listener);
+          });
+        }
+        assert.equal(calls, 1, installString);
+      }
     });
 
     it('link multiple (serial)', async () => {

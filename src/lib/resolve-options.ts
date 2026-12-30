@@ -11,6 +11,7 @@ const _require = typeof require !== 'undefined' && require !== global.require ? 
 export interface ResolvedOptions {
   cachePath: string;
   workerModule?: string;
+  exact: boolean;
   spawn: SpawnFn;
   fetchText: FetchTextFn;
   rm: RmFn;
@@ -29,6 +30,7 @@ export default function resolveOptions(options: InstallOptions): ResolvedOptions
   return {
     cachePath: options.cachePath ?? path.join(homedir(), '.iml'),
     workerModule: options.workerModule,
+    exact: options.exact ?? false,
     spawn: options.spawn ?? injected?.spawn ?? compat.spawn,
     fetchText: options.fetchText ?? injected?.fetchText ?? compat.fetchText,
     rm: options.rm ?? injected?.rm ?? compat.rm,

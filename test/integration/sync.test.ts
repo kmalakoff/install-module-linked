@@ -29,6 +29,12 @@ describe('install-module-linked (sync)', () => {
       assert.deepEqual(cacheEntries(CACHE_DIR), ['resolve-once@0.6.21']);
     });
 
+    it('exact replaces a link at another version', () => {
+      installModuleSync('resolve-once@0.6.21', NODE_MODULES, { cachePath: CACHE_DIR });
+      installModuleSync('resolve-once@1.0.0', NODE_MODULES, { cachePath: CACHE_DIR, exact: true });
+      assert.equal(JSON.parse(fs.readFileSync(path.join(NODE_MODULES, 'resolve-once', 'package.json'), 'utf8')).version, '1.0.0');
+    });
+
     it('install with version', () => {
       installModuleSync('resolve-once@1.0.0', NODE_MODULES, { cachePath: CACHE_DIR });
       const packageJSON = JSON.parse(fs.readFileSync(path.join(NODE_MODULES, 'resolve-once', 'package.json'), 'utf8'));

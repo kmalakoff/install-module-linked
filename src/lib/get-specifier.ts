@@ -35,12 +35,13 @@ export default function getSpecifier(installString: string, fetchText: FetchText
   if (!version) {
     fetchText(`https://registry.npmjs.org/${encodedName}/latest`, (err, text) => {
       if (err) return callback(err);
+      let latest: string;
       try {
-        const json = JSON.parse(text ?? 'null');
-        callback(undefined, `${name}@${(json as JSONPackage).version}`);
+        latest = (JSON.parse(text ?? 'null') as JSONPackage).version;
       } catch (err) {
-        callback(err as Error);
+        return callback(err as Error);
       }
+      callback(undefined, `${name}@${latest}`);
     });
     return;
   }
