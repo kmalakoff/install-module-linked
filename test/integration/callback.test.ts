@@ -6,7 +6,7 @@ import installModule from 'install-module-linked';
 import path from 'path';
 import Queue from 'queue-cb';
 import url from 'url';
-import cacheEntries from '../lib/cacheEntries.ts';
+import cacheEntries from '../lib/cache-entries.ts';
 
 const __dirname = path.dirname(typeof __filename !== 'undefined' ? __filename : url.fileURLToPath(import.meta.url));
 const TMP_DIR = path.join(__dirname, '..', '..', '.tmp', 'callback');
@@ -16,7 +16,7 @@ const NODE_MODULES = path.join(TMP_DIR, 'node_modules');
 describe('install-module-linked (callback)', () => {
   describe('setup tests', () => {
     beforeEach((cb) => {
-      const queue = new Queue();
+      const queue = new Queue(1);
       queue.defer((cb) => safeRm(TMP_DIR, (err) => cb(err)));
       queue.defer((cb) => fs.mkdir(NODE_MODULES, { recursive: true }, (err) => cb(err)));
       queue.await(cb);
@@ -28,6 +28,19 @@ describe('install-module-linked (callback)', () => {
         if (err) return done(err);
         assert.equal(JSON.parse(fs.readFileSync(path.join(NODE_MODULES, 'resolve-once', 'package.json'), 'utf8')).version, '0.6.21');
         assert.deepEqual(cacheEntries(CACHE_DIR), ['resolve-once@0.6.21']);
+        done();
+      });
+    });
+
+    // A link to itself fails stat with ELOOP, an error that does not mean the entry is absent; Windows reports it as absent
+    (process.platform === 'win32' ? it.skip : it)('a cache entry that cannot be read fails the install and is kept', (done) => {
+      const entry = path.join(CACHE_DIR, 'v2', 'resolve-once@1.0.0');
+      fs.mkdirSync(path.dirname(entry), { recursive: true });
+      fs.symlinkSync(entry, entry, 'junction');
+
+      installModule('resolve-once@1.0.0', NODE_MODULES, { cachePath: CACHE_DIR }, (err) => {
+        assert.equal((err as NodeJS.ErrnoException | undefined)?.code, 'ELOOP');
+        assert.ok(fs.lstatSync(entry).isSymbolicLink());
         done();
       });
     });

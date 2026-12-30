@@ -3,8 +3,8 @@ import path from 'path';
 import Queue from 'queue-cb';
 import tempSuffix from 'temp-suffix';
 import cache, { ENTRIES_DIR } from '../lib/cache.ts';
-import parseInstallString from '../lib/parseInstallString.ts';
-import resolveOptions from '../lib/resolveOptions.ts';
+import parseInstallString from '../lib/parse-install-string.ts';
+import resolveOptions from '../lib/resolve-options.ts';
 import type { InstallCallback, InstallOptions } from '../types.ts';
 
 const isWindows = process.platform === 'win32' || /^(msys|cygwin)$/.test(process.env.OSTYPE ?? '');
@@ -13,17 +13,17 @@ const symlinkType = isWindows ? 'junction' : 'dir';
 // Installed means: anything the caller put there (a folder, or a link pointing outside the cache, dangling or not), or a
 // working link into this version's cache entries. A link into the cache that is dangling or outside this version's
 // entries was left by an older version and may be half-built, so it is replaced.
-function isInstalled(dest: string, cachePath: string, callback: (installed: boolean) => void): void {
+function isInstalled(dest: string, cachePath: string, callback: (err: Error | null, installed?: boolean) => void): void {
   fs.lstat(dest, (lstatErr, lstats) => {
-    if (lstatErr) return callback(false);
-    if (!lstats.isSymbolicLink()) return callback(true);
+    if (lstatErr) return callback(null, false);
+    if (!lstats.isSymbolicLink()) return callback(null, true);
     fs.readlink(dest, (linkErr, target) => {
-      if (linkErr) return callback(true);
+      if (linkErr) return linkErr.code === 'ENOENT' ? callback(null, false) : callback(linkErr);
       const fold = (p: string) => (isWindows ? p.toLowerCase() : p);
       const inside = (dir: string) => fold(path.resolve(path.dirname(dest), target)).indexOf(fold(path.join(path.resolve(dir), path.sep))) === 0;
-      if (!inside(cachePath)) return callback(true);
-      if (!inside(path.join(cachePath, ENTRIES_DIR))) return callback(false);
-      fs.stat(dest, (statErr) => callback(!statErr));
+      if (!inside(cachePath)) return callback(null, true);
+      if (!inside(path.join(cachePath, ENTRIES_DIR))) return callback(null, false);
+      fs.stat(dest, (statErr) => callback(null, !statErr));
     });
   });
 }
@@ -33,7 +33,8 @@ export default function installModule(installString: string, nodeModulesPath: st
   const { name } = parseInstallString(installString);
   const dest = path.join(nodeModulesPath, ...name.split('/'));
 
-  isInstalled(dest, resolved.cachePath, (installed) => {
+  isInstalled(dest, resolved.cachePath, (installedErr, installed) => {
+    if (installedErr) return callback(installedErr);
     if (installed) return callback(undefined, dest);
 
     cache(installString, resolved.cachePath, resolved, (err, cachedAt) => {

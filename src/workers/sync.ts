@@ -1,6 +1,6 @@
 import path from 'path';
 import url from 'url';
-import type { ResolvedOptions } from '../lib/resolveOptions.ts';
+import type { ResolvedOptions } from '../lib/resolve-options.ts';
 
 // `node -e`, `node -p` and stdin scripts define require and __filename as globals, so a typeof check alone
 // sends the ESM build down the CJS branch there; only the CJS build has module-scoped bindings that differ from the globals.

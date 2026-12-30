@@ -6,7 +6,7 @@ import installModule from 'install-module-linked';
 import path from 'path';
 import Queue from 'queue-cb';
 import url from 'url';
-import cacheEntries from '../lib/cacheEntries.ts';
+import cacheEntries from '../lib/cache-entries.ts';
 
 const __dirname = path.dirname(typeof __filename !== 'undefined' ? __filename : url.fileURLToPath(import.meta.url));
 const TMP_DIR = path.join(__dirname, '..', '..', '.tmp', 'promise');
@@ -17,7 +17,7 @@ const STRESS_COUNT = 10;
 describe('install-module-linked (promise)', () => {
   describe('setup tests', () => {
     beforeEach((cb) => {
-      const queue = new Queue();
+      const queue = new Queue(1);
       queue.defer((cb) => safeRm(TMP_DIR, (err) => cb(err)));
       queue.defer((cb) => fs.mkdir(NODE_MODULES, { recursive: true }, (err) => cb(err)));
       queue.await(cb);

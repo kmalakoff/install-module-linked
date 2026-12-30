@@ -2,7 +2,7 @@
 // npm-pick-manifest cannot parse; pickVersion follows npm-pick-manifest's documented selection order.
 import semver from 'semver';
 import type { FetchTextFn, GetScopedSpecifiedCallback } from '../types.ts';
-import parseInstallString from './parseInstallString.ts';
+import parseInstallString from './parse-install-string.ts';
 
 interface JSONPackage {
   version: string;

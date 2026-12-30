@@ -1,11 +1,11 @@
-import resolveOptions from './lib/resolveOptions.ts';
+import resolveOptions from './lib/resolve-options.ts';
 import type { InstallCallback, InstallOptions } from './types.ts';
 import worker from './workers/async.ts';
 import workerSync from './workers/sync.ts';
 
 export { default as clear } from './lib/clear.ts';
 export { default as install } from './lib/install.ts';
-export { default as parseInstallString } from './lib/parseInstallString.ts';
+export { default as parseInstallString } from './lib/parse-install-string.ts';
 export type * from './types.ts';
 
 export default function installModule(installString: string, nodeModulesPath: string, callback: InstallCallback): void;

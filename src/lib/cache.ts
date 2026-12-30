@@ -4,11 +4,11 @@ import path from 'path';
 import Queue from 'queue-cb';
 import { stagedCache, staleStaging } from 'staged-cache';
 import type { EnsureCachedCallback } from '../types.ts';
-import getSpecifier from './getSpecifier.ts';
+import getSpecifier from './get-specifier.ts';
 import { default as install } from './install.ts';
-import parse from './parseInstallString.ts';
-import renameWithFallback from './renameWithFallback.ts';
-import type { ResolvedOptions } from './resolveOptions.ts';
+import parse from './parse-install-string.ts';
+import renameWithFallback from './rename-with-fallback.ts';
+import type { ResolvedOptions } from './resolve-options.ts';
 
 const LOCK_OPTIONS = {
   wait: 600000, // Wait up to 10 minutes for lock (npm installs can be slow)
@@ -23,7 +23,10 @@ export const ENTRIES_DIR = 'v2';
 
 // An entry is complete when its package.json exists: entries are moved into place whole.
 function verifyEntry(entry: string, callback: (err: Error | null, valid?: boolean) => void): void {
-  fs.stat(path.join(entry, 'package.json'), (err) => callback(null, !err));
+  fs.stat(path.join(entry, 'package.json'), (err) => {
+    if (err && err.code !== 'ENOENT' && err.code !== 'ENOTDIR') return callback(err);
+    callback(null, !err);
+  });
 }
 
 function removeLeftovers(dir: string, rm: ResolvedOptions['rm'], callback: () => void): void {
@@ -43,7 +46,8 @@ export default function ensureCached(installString: string, cachePath: string, o
     const { name } = parse(installString);
 
     // Check if already cached AND complete (fast path, no lock needed)
-    verifyEntry(cachedAt, (_err, valid) => {
+    verifyEntry(cachedAt, (verifyErr, valid) => {
+      if (verifyErr) return callback(verifyErr);
       if (valid) return callback(undefined, cachedAt);
 
       // Not cached or incomplete - acquire lock and install

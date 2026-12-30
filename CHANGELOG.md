@@ -2,6 +2,12 @@
 
 All notable changes to install-module-linked are documented here.
 
+## [2.1.4] - 2026-12-29
+
+### Fixed
+
+- A cache entry or `node_modules` link that cannot be read (for example because of permissions) now fails the install with that error, instead of being replaced or reported as installed.
+
 ## [2.1.3] - 2026-12-29
 
 ### Fixed

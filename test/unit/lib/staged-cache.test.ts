@@ -7,7 +7,7 @@ import path from 'path';
 import url from 'url';
 
 const __dirname = path.dirname(typeof __filename !== 'undefined' ? __filename : url.fileURLToPath(import.meta.url));
-const TMP_DIR = path.join(__dirname, '..', '..', '..', '.tmp', 'stagedCache');
+const TMP_DIR = path.join(__dirname, '..', '..', '..', '.tmp', 'staged-cache');
 const CACHE_DIR = path.join(TMP_DIR, 'cache');
 const ENTRIES = path.join(CACHE_DIR, 'v2');
 const NODE_MODULES = path.join(TMP_DIR, 'node_modules');
@@ -154,6 +154,18 @@ describe('install-module-linked (staged cache)', () => {
       if (err) return done(err);
       assert.equal(fs.readlinkSync(link), target);
       assert.ok(!fs.existsSync(ENTRIES), 'nothing was installed');
+      done();
+    });
+  });
+
+  // Only macOS has lchmod, the one way to make readlink fail on a real link; Linux and Windows links have no mode
+  (process.platform === 'darwin' ? it : it.skip)('a link that cannot be read fails the install and is kept', (done) => {
+    const link = path.join(NODE_MODULES, 'fake-pkg');
+    fs.symlinkSync(path.join(TMP_DIR, 'missing'), link, 'dir');
+    fs.lchmodSync(link, 0);
+    installModule('fake-pkg@1.0.0', NODE_MODULES, { cachePath: CACHE_DIR, spawn: fakeSpawn(false) }, (err) => {
+      assert.equal((err as NodeJS.ErrnoException | undefined)?.code, 'EACCES');
+      assert.ok(fs.lstatSync(link).isSymbolicLink());
       done();
     });
   });
